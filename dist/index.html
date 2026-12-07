@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#091c28">
+  <meta name="description" content="选择雪道，搭乘动物和救援雪橇，靠空翻和连招甩开雪崩。">
+  <title>雪线狂奔 · Snowbound Rush</title>
+  <link rel="stylesheet" href="game.css">
+  <link rel="preload" href="cover.webp" as="image">
+  <link rel="preload" href="environment/alpine-panorama.webp" as="image">
+  <link rel="preload" href="environment/cloud-sea.webp" as="image">
+  <script src="environment.js" defer></script>
+  <script src="cave-scenes.js" defer></script>
+<script src="worlds.js" defer></script>
+  <script src="models.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mountain" viewBox="0 0 24 24"><path d="m2 19 7-12 3 5 3-8 7 15H2Z"/><path d="m6.7 11 2.3 2 2.2-2m2.2-3 1.8 1.7 1.8-1.3"/></symbol>
+    <symbol id="trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4Zm4 10v5m-4 1h8M8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4"/></symbol>
+    <symbol id="help-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1.2.8-1.5 1.3-1.5 2.5m0 2.8h.01"/></symbol>
+    <symbol id="volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 10l4 4m0-4-4 4"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
+    <symbol id="collapse" viewBox="0 0 24 24"><path d="M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z" fill="currentColor" stroke-linejoin="round"/></symbol>
+    <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+    <symbol id="snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10m0-10L3.3 17M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-.8-4m12 9-4 1 .8 4M7.2 19l.8-4-4-1m12-9-.8 4 4 1"/></symbol>
+    <symbol id="jump" viewBox="0 0 24 24"><path d="M12 17V4m-5 5 5-5 5 5M5 20h14"/></symbol>
+    <symbol id="flip" viewBox="0 0 24 24"><path d="M5 9a7.5 7.5 0 1 1 0 6M5 4v5h5"/></symbol>
+    <symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m12 8 3 4-3 4-3-4 3-4Z"/></symbol>
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"><svg><use href="#mountain"/></svg></div>
+      <div><div class="brand-name">雪线狂奔</div><div class="brand-en" lang="en">SNOWBOUND RUSH</div></div>
+    </div>
+    <div class="top-actions">
+      <div class="record"><svg><use href="#trophy"/></svg><span>最高分</span><strong id="best">0</strong></div>
+      <button class="help-button" id="help" type="button"><svg><use href="#help-icon"/></svg><span>玩法说明</span></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" id="stage" aria-label="雪线狂奔游戏区" data-mode="menu">
+      <canvas id="game" aria-label="滑雪赛道"></canvas>
+      <div class="cover" aria-hidden="true"></div>
+      <div class="stage-label"><svg><use href="#snow"/></svg><span id="stage-route">霜脊山道</span></div>
+      <div class="hud" id="hud" hidden>
+        <div class="hud-metrics">
+          <div><span>分数 <b id="multiplier">×1</b></span><strong id="score">0</strong></div>
+          <div><span>距离</span><strong><span id="distance">0</span> m</strong></div>
+          <div class="hud-coins"><svg><use href="#coin"/></svg><strong id="coins">0</strong></div>
+        </div>
+        <div class="danger"><span>雪崩距离</span><meter id="avalanche" min="0" max="585" value="540"></meter><strong id="gap">45 m</strong></div>
+        <button class="stage-button" id="pause" type="button" aria-label="暂停"><svg><use href="#pause-icon"/></svg></button>
+      </div>
+      <div class="run-status" id="run-status" hidden>
+        <div id="objective"><svg><use href="#trophy"/></svg><span id="objective-text"></span></div>
+        <div id="mount-status" hidden></div>
+        <div id="power-status" hidden></div>
+        <div id="cave-status" hidden></div>
+      </div>
+      <div class="recovery" id="recovery" hidden>
+        <strong>摔倒了！</strong>
+        <span id="recovery-text">连按跳跃起身</span>
+      </div>
+
+      <div class="menu-panel" id="menu">
+        <div class="mode-tag"><i></i>无尽滑雪<i></i></div>
+        <h1>雪线狂奔</h1>
+        <p>雪崩在身后，向山下冲！</p>
+        <div class="route-picker" id="route-picker" role="group" aria-label="选择雪道">
+          <button type="button" data-route="ridge" aria-pressed="true">霜脊山道</button>
+          <button type="button" data-route="valley" aria-pressed="false">落日沙海</button>
+          <button type="button" data-route="summit" aria-pressed="false">星海萤境</button>
+        </div>
+        <button class="primary" id="start" type="button"><svg><use href="#play"/></svg>开始滑雪</button>
+        <div class="shortcut">按 <kbd>空格</kbd> 开始</div>
+      </div>
+
+      <div class="touch-controls" id="touch-controls" hidden>
+        <button id="touch-jump" type="button" aria-label="跳跃"><svg><use href="#jump"/></svg><span>跳跃</span></button>
+        <button id="touch-flip" type="button" aria-label="长按空翻"><svg><use href="#flip"/></svg><span>空翻</span></button>
+      </div>
+      <div class="stage-tools">
+        <button class="stage-button gear-button" id="gear" type="button" aria-label="装备"><svg><use href="#coin"/></svg><span>装备</span><strong id="bank">0</strong></button>
+        <button class="stage-button" id="sound" type="button" aria-label="开启音效" title="开启音效" aria-pressed="false"><svg><use href="#mute"/></svg></button>
+        <button class="stage-button" id="fullscreen" type="button" aria-label="全屏" title="全屏"><svg><use href="#expand"/></svg></button>
+      </div>
+
+      <div class="overlay" id="overlay" hidden>
+        <div class="card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+          <button class="close-button" id="close" type="button" aria-label="关闭"><svg><use href="#close-icon"/></svg></button>
+          <div id="dialog-content"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="control-strip" aria-label="操作提示">
+      <div class="tip"><div class="tip-icon"><svg><use href="#jump"/></svg></div><div><strong>跳跃 / 起身</strong><small>踩石顶可借力，摔倒后连按</small></div><kbd>空格</kbd></div>
+      <div class="tip"><div class="tip-icon"><svg><use href="#flip"/></svg></div><div><strong>空翻</strong><small>长按跳跃键，落地前松开</small></div><kbd>↑</kbd></div>
+      <div class="tip"><div class="tip-icon gold"><svg><use href="#trophy"/></svg></div><div><strong>挑战升级</strong><small>完成挑战，提高得分倍率</small></div></div>
+    </section>
+    <footer><span><kbd>P</kbd> 暂停 / 继续</span><span>最高分自动保存在本机</span></footer>
+  </main>
+</body>
+</html>
