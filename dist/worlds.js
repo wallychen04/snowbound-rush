@@ -17,45 +17,45 @@ const snowWorlds = (() => {
 
   const palettes = {
     ridge: {
-      snow: ["#f5faff", "#e5edf5", "#bdcfdc"],
-      line: "#bacad8",
-      lip: "#f8ffff67",
-      ripple: "#6e8fab27",
-      highlight: "#faffff9a",
-      fleckA: "#64819d32",
-      fleckB: "#ffffff86",
-      trackDark: "#5b9db254",
-      trackLight: "#fcffffd1",
+      snow: ["#f4faff", "#e1ecf5", "#b7ccdc"],
+      line: "#5c8ca6",
+      lip: "#ffffff96",
+      ripple: "#6588a828",
+      highlight: "#ffffffa6",
+      fleckA: "#5f7e9c2e",
+      fleckB: "#ffffff8a",
+      trackDark: "#4d8ea660",
+      trackLight: "#ffffffd8",
       spray: "#def7fb",
       chaser: ["#f8fdff", "#e9f7fb", "#7da9ba"],
       fog: "214,232,246",
-      powderAlpha: .70
+      powderAlpha: .65
     },
     valley: {
-      snow: ["#ebd09b", "#cf9559", "#91532f"],
-      line: "#fff0c8",
-      lip: "#fff2cc66",
-      ripple: "#80431e2c",
-      highlight: "#fff3cc70",
+      snow: ["#f0d49c", "#ce9052", "#8c4d29"],
+      line: "#fff2c2",
+      lip: "#fff4cc72",
+      ripple: "#7a3d1a2c",
+      highlight: "#fff3cc74",
       fleckA: "#7339182e",
       fleckB: "#ffe9ad60",
-      trackDark: "#7a3d1c66",
-      trackLight: "#fff0c4b5",
+      trackDark: "#7538176e",
+      trackLight: "#fff2c6c0",
       spray: "#f5d79b",
       chaser: ["#ffd996", "#e69a4e", "#944922"],
       fog: "248,188,128",
       powderAlpha: .20
     },
     summit: {
-      snow: ["#1e2d54", "#141d3d", "#0b1026"],
-      line: "#79c7e6",
-      lip: "#79c7e630",
-      ripple: "#5892c41e",
-      highlight: "#9cd6f528",
-      fleckA: "#6aa8d624",
-      fleckB: "#b59ef528",
-      trackDark: "#38b6ff55",
-      trackLight: "#9efcffb8",
+      snow: ["#20315c", "#141f42", "#0b1129"],
+      line: "#86f2ff",
+      lip: "#7de6ff44",
+      ripple: "#5892c424",
+      highlight: "#9cd6f532",
+      fleckA: "#6aa8d628",
+      fleckB: "#b59ef530",
+      trackDark: "#38b6ff66",
+      trackLight: "#a6ffffcc",
       spray: "#8ef4ff",
       chaser: ["#b88cff", "#5c4de0", "#1e1a66"],
       fog: "95,130,200",
@@ -127,12 +127,27 @@ const snowWorlds = (() => {
     ctx.stroke();
   }
 
-  function glow(ctx, x, y, radius, color, alpha) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, "rgba(" + color + "," + alpha + ")");
+  function glowSprite(color) {
+    const key = "glow:" + color;
+    if (spriteCache.has(key)) return spriteCache.get(key);
+    const sheet = plane(96, 96);
+    const paint = sheet.getContext("2d");
+    const g = paint.createRadialGradient(48, 48, 0, 48, 48, 48);
+    g.addColorStop(0, "rgba(" + color + ",1)");
+    g.addColorStop(.45, "rgba(" + color + ",.42)");
     g.addColorStop(1, "rgba(" + color + ",0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    paint.fillStyle = g;
+    paint.fillRect(0, 0, 96, 96);
+    spriteCache.set(key, sheet);
+    return sheet;
+  }
+
+  function glow(ctx, x, y, radius, color, alpha) {
+    if (alpha <= .005 || radius <= .5) return;
+    const prev = ctx.globalAlpha;
+    ctx.globalAlpha = prev * alpha;
+    ctx.drawImage(glowSprite(color), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = prev;
   }
 
   function puffSprite(tint) {
@@ -316,7 +331,7 @@ const snowWorlds = (() => {
 
     const H = h + horizon;
     // Far flat-topped sandstone mesas.
-    const farPts = silhouette(ctx, w, h, distance * .018, 10, (x) => mesaProfile(x, 11, H * .56, h * .24), "#bd5c3d");
+    const farPts = silhouette(ctx, w, h, distance * .018, 16, (x) => mesaProfile(x, 11, H * .56, h * .24), "#bd5c3d");
     rimLine(ctx, farPts, "rgba(255,204,132,.55)", 1.3);
 
     // Ancient pyramids on the distant dune plain.
@@ -337,7 +352,7 @@ const snowWorlds = (() => {
     const midGrad = ctx.createLinearGradient(0, H * .5, 0, H * .75);
     midGrad.addColorStop(0, "#e89248");
     midGrad.addColorStop(1, "#a84c2c");
-    const midPts = silhouette(ctx, w, h, midOff, 10, midLine, midGrad);
+    const midPts = silhouette(ctx, w, h, midOff, 16, midLine, midGrad);
     rimLine(ctx, midPts, "rgba(255,224,155,.72)", 1.6);
 
     // Sandstone arches along the mid ridge.
@@ -356,7 +371,7 @@ const snowWorlds = (() => {
     const nearGrad = ctx.createLinearGradient(0, H * .62, 0, h);
     nearGrad.addColorStop(0, "#cf7036");
     nearGrad.addColorStop(1, "#7d3520");
-    const nearPts = silhouette(ctx, w, h, nearOff, 10, nearLine, nearGrad);
+    const nearPts = silhouette(ctx, w, h, nearOff, 16, nearLine, nearGrad);
     rimLine(ctx, nearPts, "rgba(255,210,130,.65)", 1.3);
 
     // Warm desert heat haze near the horizon.
@@ -404,65 +419,78 @@ const snowWorlds = (() => {
     return sheet;
   }
 
-  function ringedPlanet(ctx, x, y, r) {
-    // Back half of the planetary ring.
+  function ringedPlanetSprite(r) {
+    const radius = Math.max(20, Math.round(r));
+    const key = "planet:" + radius;
+    if (spriteCache.has(key)) return spriteCache.get(key);
+    const pad = Math.ceil(radius * 2.5);
+    const sheet = plane(pad * 2, pad * 2);
+    const ctx = sheet.getContext("2d");
+    const x = pad;
+    const y = pad;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-.28);
     ctx.strokeStyle = "rgba(150,235,255,.35)";
-    ctx.lineWidth = r * .16;
+    ctx.lineWidth = radius * .16;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 2.25, r * .46, 0, Math.PI, TAU);
+    ctx.ellipse(0, 0, radius * 2.25, radius * .46, 0, Math.PI, TAU);
     ctx.stroke();
     ctx.strokeStyle = "rgba(235,165,255,.45)";
-    ctx.lineWidth = r * .05;
+    ctx.lineWidth = radius * .05;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.92, r * .39, 0, Math.PI, TAU);
+    ctx.ellipse(0, 0, radius * 1.92, radius * .39, 0, Math.PI, TAU);
     ctx.stroke();
     ctx.restore();
 
-    // Planet body with atmospheric glow and gas bands.
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    glow(ctx, x, y, r * 2.2, "105,220,255", .25);
+    glow(ctx, x, y, radius * 2.2, "105,220,255", .25);
     ctx.restore();
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
+    ctx.arc(x, y, radius, 0, TAU);
     ctx.clip();
-    const body = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+    const body = ctx.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
     body.addColorStop(0, "#8ef6ff");
     body.addColorStop(.42, "#5968d6");
     body.addColorStop(.82, "#2a1b66");
     body.addColorStop(1, "#120a38");
     ctx.fillStyle = body;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    // Swirling atmospheric stripes.
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     ctx.strokeStyle = "rgba(170,245,255,.22)";
-    ctx.lineWidth = r * .12;
+    ctx.lineWidth = radius * .12;
     for (let i = -2; i <= 2; i++) {
       ctx.beginPath();
-      ctx.moveTo(x - r * 1.2, y + i * r * .32);
-      ctx.quadraticCurveTo(x, y + i * r * .32 + r * .12, x + r * 1.2, y + i * r * .32 - r * .08);
+      ctx.moveTo(x - radius * 1.2, y + i * radius * .32);
+      ctx.quadraticCurveTo(x, y + i * radius * .32 + radius * .12, x + radius * 1.2, y + i * radius * .32 - radius * .08);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Front half of the planetary ring.
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-.28);
     ctx.strokeStyle = "rgba(165,242,255,.55)";
-    ctx.lineWidth = r * .16;
+    ctx.lineWidth = radius * .16;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 2.25, r * .46, 0, 0, Math.PI);
+    ctx.ellipse(0, 0, radius * 2.25, radius * .46, 0, 0, Math.PI);
     ctx.stroke();
     ctx.strokeStyle = "rgba(245,180,255,.65)";
-    ctx.lineWidth = r * .05;
+    ctx.lineWidth = radius * .05;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.92, r * .39, 0, 0, Math.PI);
+    ctx.ellipse(0, 0, radius * 1.92, radius * .39, 0, 0, Math.PI);
     ctx.stroke();
     ctx.restore();
+
+    const entry = { sheet, pad };
+    spriteCache.set(key, entry);
+    return entry;
+  }
+
+  function ringedPlanet(ctx, x, y, r) {
+    const { sheet, pad } = ringedPlanetSprite(r);
+    ctx.drawImage(sheet, x - pad, y - pad);
   }
 
   function floatingIsland(ctx, x, y, width, height, t, seed) {
@@ -556,7 +584,7 @@ const snowWorlds = (() => {
     const H = h + horizon;
     // Far alien crystal mountains (soft, low contrast so foreground reads cleanly).
     const farLine = (x) => H * .56 - ridged(x * .0055, 5) * h * .2 + horizon * .25;
-    const far = silhouette(ctx, w, h, distance * .022, 7, farLine, "#161a47");
+    const far = silhouette(ctx, w, h, distance * .022, 14, farLine, "#161a47");
     rimLine(ctx, far, "rgba(110,190,220,.24)", 1);
 
     // Floating islands hovering high in the sky with soft waterfalls.
@@ -574,7 +602,7 @@ const snowWorlds = (() => {
     // Mid deep-indigo ridge.
     const midOff = distance * .055;
     const midLine = (x) => H * .64 - fbm(x * .006, 21) * h * .11 + horizon * .25;
-    const mid = silhouette(ctx, w, h, midOff, 8, midLine, "#131c45");
+    const mid = silhouette(ctx, w, h, midOff, 14, midLine, "#131c45");
     rimLine(ctx, mid, "rgba(130,145,215,.22)", 1);
 
     // Near calm twilight terrace (no noisy dot row competing with obstacles).
@@ -583,7 +611,7 @@ const snowWorlds = (() => {
     const shelf = ctx.createLinearGradient(0, H * .64, 0, h);
     shelf.addColorStop(0, "#17274f");
     shelf.addColorStop(1, "#0d1330");
-    silhouette(ctx, w, h, nearOff, 8, nearLine, shelf);
+    silhouette(ctx, w, h, nearOff, 14, nearLine, shelf);
 
     const fog = ctx.createLinearGradient(0, H * .56, 0, h);
     fog.addColorStop(0, "rgba(25,45,95,0)");
@@ -667,51 +695,63 @@ const snowWorlds = (() => {
     const offset = distance * .08;
     const hill = (x) => H * .66 - fbm(x * .004, 61) * h * .09;
     const fill = ctx.createLinearGradient(0, H * .55, 0, H * .78);
-    fill.addColorStop(0, "#f7fbff");
-    fill.addColorStop(1, "#cfdfec");
-    const pts = silhouette(ctx, w, h, offset, 8, hill, fill);
-    rimLine(ctx, pts, "rgba(140,170,200,.55)", 1);
-    ctx.strokeStyle = "rgba(155,186,216,.28)";
+    fill.addColorStop(0, "#f2f8fd");
+    fill.addColorStop(1, "#c7daea");
+    const pts = silhouette(ctx, w, h, offset, 14, hill, fill);
+    rimLine(ctx, pts, "rgba(140,170,200,.48)", 1);
+    ctx.strokeStyle = "rgba(155,186,216,.24)";
     ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
-    const gFirst = Math.floor((offset - 120) / 110);
-    for (let i = gFirst; i < gFirst + w / 110 + 3; i++) {
-      const wx = i * 110 + rnd(i + 4) * 55;
+    ctx.beginPath();
+    const gFirst = Math.floor((offset - 120) / 130);
+    for (let i = gFirst; i < gFirst + w / 130 + 3; i++) {
+      const wx = i * 130 + rnd(i + 4) * 55;
       const x = wx - offset;
       const y = hill(wx) + h * (.025 + rnd(i + 11) * .045);
       const span = 34 + rnd(i + 7) * 42;
-      ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x + span * .5, y + 6, x + span, y + 2);
-      ctx.stroke();
     }
-    const tFirst = Math.floor((offset - 40) / 16);
-    for (let i = tFirst; i < tFirst + w / 16 + 4; i++) {
-      if (rnd(i + 33) < .52) continue;
-      const wx = i * 16 + rnd(i + 2) * 9;
-      const x = wx - offset;
-      const base = hill(wx) + h * (.012 + rnd(i + 8) * .042);
-      const size = 12 + rnd(i + 6) * 15;
+    ctx.stroke();
+
+    // Batch distant pines into two fill passes (dark needles + snow caps) for high FPS.
+    const tFirst = Math.floor((offset - 40) / 26);
+    const tEnd = tFirst + w / 26 + 4;
+    const trees = [];
+    for (let i = tFirst; i < tEnd; i++) {
+      if (rnd(i + 33) < .46) continue;
+      const wx = i * 26 + rnd(i + 2) * 14;
+      trees.push([wx - offset, hill(wx) + h * (.012 + rnd(i + 8) * .042), 13 + rnd(i + 6) * 15]);
+    }
+    ctx.fillStyle = "rgba(44, 92, 92, .72)";
+    ctx.beginPath();
+    for (const [x, base, size] of trees) {
       for (let tier = 0; tier < 3; tier++) {
         const ty = base - size + tier * size * .26;
         const tb = ty + size * .46;
         const hw = size * (.15 + tier * .1);
-        ctx.fillStyle = tier % 2 ? "#27524f" : "#31635f";
-        ctx.beginPath();
         ctx.moveTo(x, ty);
         ctx.lineTo(x + hw, tb);
         ctx.lineTo(x - hw, tb);
         ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#f2f8fb";
-        ctx.beginPath();
+      }
+    }
+    ctx.fill();
+    ctx.fillStyle = "rgba(240, 248, 252, .82)";
+    ctx.beginPath();
+    for (const [x, base, size] of trees) {
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = base - size + tier * size * .26;
+        const tb = ty + size * .46;
+        const hw = size * (.15 + tier * .1);
         ctx.moveTo(x, ty);
         ctx.lineTo(x + hw * .45, ty + (tb - ty) * .45);
         ctx.lineTo(x - hw * .55, ty + (tb - ty) * .5);
         ctx.closePath();
-        ctx.fill();
       }
     }
+    ctx.fill();
+
     const span = 1500;
     const mFirst = Math.floor((offset - 300) / span);
     for (let m = mFirst; m <= mFirst + Math.ceil(w / span) + 1; m++) {
@@ -749,19 +789,19 @@ const snowWorlds = (() => {
       ctx.lineTo(x + 9, top + 2);
       ctx.stroke();
       ctx.lineWidth = .75;
-      const rungs = 7;
+      const rungs = 6;
+      ctx.beginPath();
       for (let k = 0; k < rungs; k++) {
         const y0 = top + tall * (k / rungs);
         const y1 = top + tall * ((k + 1) / rungs);
         const w0 = 1.5 + (halfBase - 1.5) * (k / rungs);
         const w1 = 1.5 + (halfBase - 1.5) * ((k + 1) / rungs);
-        ctx.beginPath();
         ctx.moveTo(x - w0, y0);
         ctx.lineTo(x + w1, y1);
         ctx.moveTo(x + w0, y0);
         ctx.lineTo(x - w1, y1);
-        ctx.stroke();
       }
+      ctx.stroke();
       const nx = towerX(i + 1);
       const ntop = towerTop(i + 1);
       const sag = h * .042;
@@ -1135,65 +1175,69 @@ const snowWorlds = (() => {
   function weather(ctx, w, h, distance, t, route, speed) {
     ctx.save();
     if (route === "ridge") {
-      for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = "rgba(243,255,255,.58)";
+      ctx.beginPath();
+      const stretch = 1.2 + speed / 360;
+      for (let i = 0; i < 22; i++) {
         const drift = 12 + 35 * rnd(i * 3);
         const x = wrap(rnd(i * 9) * (w + 40) - distance * (.09 + i % 3 * .04) - t * drift, w + 40) - 20;
         const y = wrap(rnd(i + 160) * h + t * (8 + 8 * rnd(i + 669)), h);
-        const r = .7 + 1.6 * rnd(i + 200);
-        ctx.fillStyle = "rgba(243,255,255,.6)";
-        ctx.beginPath();
-        ctx.ellipse(x, y, r * (1.2 + speed / 360), r, 0, 0, TAU);
-        ctx.fill();
+        const r = .7 + 1.5 * rnd(i + 200);
+        const rx = r * stretch;
+        ctx.moveTo(x + rx, y);
+        ctx.ellipse(x, y, rx, r, 0, 0, TAU);
       }
+      ctx.fill();
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         const tw = Math.max(0, Math.sin(t * (2.6 + rnd(i) * 2) + i * 2.7));
-        if (tw < .3) continue;
+        if (tw < .32) continue;
         const x = wrap(rnd(i * 17 + 31) * (w + 60) - distance * .12 - t * 14, w + 60) - 30;
         const y = h * (.2 + rnd(i * 23 + 7) * .6);
-        const s = 2.5 * tw;
-        ctx.fillStyle = "rgba(255,255,240," + tw * .8 + ")";
+        const s = 2.4 * tw;
+        ctx.fillStyle = "rgba(255,255,240," + tw * .75 + ")";
         ctx.fillRect(x - s * 1.8, y - .4, s * 3.6, .8);
         ctx.fillRect(x - .4, y - s * 1.8, .8, s * 3.6);
       }
     } else if (route === "valley") {
       // Sweeping golden desert sand streaks & glowing sun-lit dust motes.
       ctx.lineCap = "round";
-      for (let i = 0; i < 24; i++) {
+      ctx.strokeStyle = "rgba(255,224,155,.24)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let i = 0; i < 20; i++) {
         const span = w + 260;
         const len = 24 + rnd(i + 7) * 52 + speed * .025;
         const x = wrap(rnd(i * 3 + 2) * span - t * (310 + rnd(i) * 220) - distance * .16, span) - 130;
         const y = wrap(rnd(i * 5 + 1) * h + Math.sin(t + i) * 8, h);
-        ctx.strokeStyle = "rgba(255,224,155," + (.15 + rnd(i + 9) * .22) + ")";
-        ctx.lineWidth = .9 + rnd(i + 11) * 1.2;
-        ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + len, y - len * .05);
-        ctx.stroke();
       }
+      ctx.stroke();
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = "rgba(255,230,150,.5)";
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
         const x = wrap(rnd(i * 9 + 4) * (w + 60) - distance * .11 - t * (48 + rnd(i) * 40), w + 60) - 30;
         const y = wrap(rnd(i + 90) * h + Math.sin(t * 1.5 + i) * 16, h);
-        const r = 1 + 1.8 * rnd(i + 200);
-        ctx.fillStyle = "rgba(255,230,150,.55)";
-        ctx.beginPath();
+        const r = 1 + 1.7 * rnd(i + 200);
+        ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
       }
+      ctx.fill();
     } else {
       // Subtle rising bioluminescent firefly motes (kept sparse for readability).
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         const life = wrap(t * (.05 + rnd(i) * .04) + rnd(i + 11), 1);
         const x = wrap(rnd(i * 5 + 1) * (w + 60) - distance * .08 + Math.sin(t * 1.2 + i) * 22, w + 60) - 30;
         const y = h * (.92 - life * .74);
         const a = Math.sin(life * Math.PI) * (.35 + .35 * Math.sin(t * 4 + i));
         const col = i % 2 === 0 ? "110,235,245" : "200,150,255";
-        glow(ctx, x, y, 5, col, a * .4);
+        glow(ctx, x, y, 5.5, col, a * .45);
         ctx.fillStyle = "rgba(" + col + "," + a + ")";
         ctx.beginPath();
-        ctx.arc(x, y, 1.2, 0, TAU);
+        ctx.arc(x, y, 1.3, 0, TAU);
         ctx.fill();
       }
     }

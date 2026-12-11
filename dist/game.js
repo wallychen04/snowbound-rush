@@ -3,12 +3,17 @@
 const byId = (id) => document.getElementById(id);
 const stage = byId("stage");
 const canvas = byId("game");
-const ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d", { alpha: false });
 const menu = byId("menu");
 const overlay = byId("overlay");
 const dialogContent = byId("dialog-content");
 const touchControls = byId("touch-controls");
+const touchJump = byId("touch-jump");
+const touchJumpSpan = touchJump.querySelector("span");
+const touchFlip = byId("touch-flip");
+const hudEl = byId("hud");
 const avalancheMeter = byId("avalanche");
+const dangerBox = avalancheMeter.parentElement;
 const scoreLabel = byId("score");
 const distanceLabel = byId("distance");
 const coinsLabel = byId("coins");
@@ -524,12 +529,16 @@ function updateGoal(event, amount = 1) {
   run.goalProgress = 0;
   run.score += 100 * multiplier();
   save("snowbound-goals", String(completedGoals));
-  notice("挑战完成 · 得分 ×" + multiplier(), "#27585e");
+  notice("挑战完成 · 得分 ×" + multiplier(), "#7ef7e6");
 }
 
 function syncText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
+
+let lastHudGap = -1;
+let lastHudClose = null;
+let lastHudLabel = "";
 
 function syncHud() {
   const distance = run.distance;
@@ -550,36 +559,52 @@ function syncHud() {
   }
   if (run.flame > 0) status.push("烈焰冲刺 " + run.flame.toFixed(1) + "秒");
   if (run.chain > 1) status.push(run.chain + " 连招");
-  mountStatus.hidden = status.length === 0;
-  syncText(mountStatus, status.join(" · "));
+  const hideMount = status.length === 0;
+  if (mountStatus.hidden !== hideMount) mountStatus.hidden = hideMount;
+  if (!hideMount) syncText(mountStatus, status.join(" · "));
   const effects = [];
   if (run.skyBlend > .42) effects.push("云海");
   if (run.sword) effects.push("御剑 " + Math.ceil((run.sword.endX - run.x) / travelUnitsPerMeter) + " m");
   if (run.magnetUntil > run.elapsed) effects.push("磁石 " + Math.ceil(run.magnetUntil - run.elapsed) + "秒");
   if (run.charm) effects.push("护雪符 ×1");
-  powerStatus.hidden = effects.length === 0;
-  syncText(powerStatus, effects.join(" · "));
+  const hidePower = effects.length === 0;
+  if (powerStatus.hidden !== hidePower) powerStatus.hidden = hidePower;
+  if (!hidePower) syncText(powerStatus, effects.join(" · "));
   const approach = caveApproachAt(run.x);
   const atRamp = approach && run.x >= approach.lipStart + 68 && run.x <= approach.start - 106 && !flying;
   const caveLabel = run.caveLane === "upper" ? "洞顶雪道" : run.caveLift ? "跃向洞顶"
     : run.caveLane === "lower" ? (run.onCaveIce ? "冰岩洞 · 薄冰减速" : "冰岩洞")
     : atRamp ? "助跳坡 · 点按起跳去洞顶" : "";
-  caveStatus.hidden = !caveLabel || Boolean(run.sword);
-  syncText(caveStatus, caveLabel);
-  recovery.hidden = mode !== "running" || run.stumble === 0;
-  syncText(recoveryText, "连按跳跃起身 " + run.taps + "/" + recoveryTaps);
-  const touchJump = byId("touch-jump");
+  const hideCave = !caveLabel || Boolean(run.sword);
+  if (caveStatus.hidden !== hideCave) caveStatus.hidden = hideCave;
+  if (!hideCave) syncText(caveStatus, caveLabel);
+  const hideRecovery = mode !== "running" || run.stumble === 0;
+  if (recovery.hidden !== hideRecovery) recovery.hidden = hideRecovery;
+  if (!hideRecovery) syncText(recoveryText, "连按跳跃起身 " + run.taps + "/" + recoveryTaps);
   const jumpLabel = flying ? (run.caveLane === "lower" ? "洞内低飞" : "长按爬升") : run.stumble > 0 ? "起身" : "跳跃";
-  syncText(touchJump.querySelector("span"), jumpLabel);
-  if (touchJump.getAttribute("aria-label") !== jumpLabel) touchJump.setAttribute("aria-label", jumpLabel);
-  touchJump.hidden = Boolean(run.sword);
-  byId("touch-flip").hidden = flying || Boolean(run.sword);
-  scoreLabel.textContent = format.format(score);
-  distanceLabel.textContent = format.format(distance);
-  coinsLabel.textContent = format.format(run.coins);
-  avalancheMeter.value = run.gap;
-  avalancheMeter.parentElement.classList.toggle("is-close", run.gap < dangerGap);
-  gapLabel.textContent = Math.ceil(run.gap / 12) + " m";
+  if (jumpLabel !== lastHudLabel) {
+    lastHudLabel = jumpLabel;
+    syncText(touchJumpSpan, jumpLabel);
+    touchJump.setAttribute("aria-label", jumpLabel);
+  }
+  const hasSword = Boolean(run.sword);
+  if (touchJump.hidden !== hasSword) touchJump.hidden = hasSword;
+  const hideFlip = flying || hasSword;
+  if (touchFlip.hidden !== hideFlip) touchFlip.hidden = hideFlip;
+  syncText(scoreLabel, format.format(score));
+  syncText(distanceLabel, format.format(distance));
+  syncText(coinsLabel, format.format(run.coins));
+  const gapInt = Math.round(run.gap);
+  if (gapInt !== lastHudGap) {
+    lastHudGap = gapInt;
+    avalancheMeter.value = gapInt;
+    syncText(gapLabel, Math.ceil(run.gap / 12) + " m");
+  }
+  const isClose = run.gap < dangerGap;
+  if (isClose !== lastHudClose) {
+    lastHudClose = isClose;
+    dangerBox.classList.toggle("is-close", isClose);
+  }
   return { score, distance };
 }
 
@@ -587,7 +612,7 @@ function setMode(nextMode) {
   mode = nextMode;
   stage.dataset.mode = nextMode;
   menu.hidden = nextMode !== "menu";
-  byId("hud").hidden = nextMode === "menu";
+  hudEl.hidden = nextMode === "menu";
   runStatus.hidden = nextMode === "menu";
   if (nextMode !== "running") recovery.hidden = true;
   touchControls.hidden = nextMode !== "running";
@@ -611,11 +636,14 @@ function startRun() {
   activeFlipPointer = null;
   activeActionPointer = null;
   wakeAudio();
+  snowModels.prewarm(routeKey, outfits[gear.equipped].colors);
   run = newRun();
+  lastHudGap = -1;
+  lastHudClose = null;
   setMode("running");
   fillTrack();
   syncHud();
-  notice(chaserName() + "警报！", "#954537");
+  notice(chaserName() + "警报！", "#ff8a75");
   canvas.setAttribute("tabindex", "-1");
   canvas.focus({ preventScroll: true });
   tone(255, 620, .16, .05, "triangle");
@@ -795,7 +823,7 @@ function finish() {
     </div>`);
 }
 
-function notice(text, color = "#184456") {
+function notice(text, color = "#f4feff") {
   run.notices.push({ text, color, x: run.x, y: run.y - 104, age: 0 });
 }
 
@@ -890,7 +918,7 @@ function trick(label, value) {
   run.chainClock = 4.2;
   const amount = Math.round(value * (1 + Math.min(4, run.chain - 1) * .2) * multiplier());
   run.score += amount;
-  notice(label + " +" + amount);
+  notice(label + " +" + amount, "#ffe066");
 }
 
 function crash(message) {
@@ -912,7 +940,7 @@ function crash(message) {
   run.chainClock = 0;
   run.shake = Math.max(run.shake, 11);
   run.hitstop = Math.max(run.hitstop, .04);
-  notice(message, "#972d2d");
+  notice(message, "#ff7b6b");
   spray(run.x, run.y - 8, 21);
   tone(126, 54, .21, .075, "triangle");
 }
@@ -1770,7 +1798,7 @@ function getRenderGradients(w, h) {
 function trackShape(w, h, camera, zoom, screenY) {
   const points = [];
   const worldX = (x) => camera + x / zoom;
-  for (let x = -10; x <= w + 16; x += 11) points.push([x, screenY(ground(worldX(x)))]);
+  for (let x = -10; x <= w + 16; x += 14) points.push([x, screenY(ground(worldX(x)))]);
   polygon([...points, [w + 16, h], [-10, h]], getRenderGradients(w, h).snow);
   ctx.save();
   ctx.clip();
@@ -1778,55 +1806,127 @@ function trackShape(w, h, camera, zoom, screenY) {
   if (palette.powderAlpha > .15) {
     snowEnvironment.drawPowder(ctx, w, h, camera * zoom, -screenY(0), zoom, routeKey);
   }
-  const lip = points.map(([x, y]) => [x, y + 5 + 1.5 * Math.sin(worldX(x) * .038)]);
+  const lip = points.map(([x, y]) => [x, y + 5.5 + 1.4 * Math.sin(worldX(x) * .038)]);
   polygon([...points, ...lip.reverse()], palette.lip);
-  line(points, palette.line, routeKey === "summit" ? 2.1 : 1.2);
-  const textureSpacing = 84;
+  line(points, palette.line, routeKey === "summit" ? 2.5 : 2.1);
+
+  const textureSpacing = 92;
   const first = Math.floor(camera / textureSpacing) - 2;
-  for (let i = first; i < first + Math.ceil(w / (zoom * textureSpacing)) + 5; i++) {
+  const last = first + Math.ceil(w / (zoom * textureSpacing)) + 5;
+  const ripples = [];
+  for (let i = first; i < last; i++) {
     const world = i * textureSpacing + 44 * randomAt(i + 301);
     const x = (world - camera) * zoom;
     const y = screenY(ground(world));
     const depth = 22 + randomAt(i + 33) * h * .27;
     const length = 16 + randomAt(i - 21) * 51;
     const grade = slope(world) * .58;
-    const driftY = y + depth;
-    ctx.beginPath();
+    ripples.push([i, x, y, y + depth, length, grade]);
+  }
+
+  ctx.strokeStyle = palette.ripple;
+  ctx.lineWidth = routeKey === "summit" ? 1.5 : 1.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const [, x, , driftY, length, grade] of ripples) {
     ctx.moveTo(x - 4, driftY + 3);
     ctx.bezierCurveTo(x + length * .28, driftY - 4, x + length * .75, driftY + grade * length * .64 - 4,
       x + length, driftY + grade * length);
-    ctx.strokeStyle = palette.ripple;
-    ctx.lineWidth = routeKey === "summit" ? 1.5 : 1.2;
-    ctx.stroke();
-    line([[x + 5, driftY + 1], [x + length * .46, driftY + grade * length * .36]], palette.highlight, .9);
-    for (let j = 0; j < 2; j++) {
-      const seed = i * 71 + j * 19;
-      const lx = x + (randomAt(seed + 9) - .5) * 38;
-      const ly = y + 13 + randomAt(seed + 365) * h * .25;
-      const fleck = .6 + 1.2 * randomAt(seed + 78);
-      ellipse(lx, ly, fleck * 1.42, fleck * .51, j % 2 ? palette.fleckA : palette.fleckB);
-    }
   }
+  ctx.stroke();
+
+  ctx.strokeStyle = palette.highlight;
+  ctx.lineWidth = .9;
+  ctx.beginPath();
+  for (const [, x, , driftY, length, grade] of ripples) {
+    ctx.moveTo(x + 5, driftY + 1);
+    ctx.lineTo(x + length * .46, driftY + grade * length * .36);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = palette.fleckB;
+  ctx.beginPath();
+  for (const [i, x, y] of ripples) {
+    const seed = i * 71;
+    const lx = x + (randomAt(seed + 9) - .5) * 38;
+    const ly = y + 13 + randomAt(seed + 365) * h * .25;
+    const fleck = .6 + 1.2 * randomAt(seed + 78);
+    ctx.moveTo(lx + fleck * 1.42, ly);
+    ctx.ellipse(lx, ly, fleck * 1.42, fleck * .51, 0, 0, tau);
+  }
+  ctx.fill();
+
+  ctx.fillStyle = palette.fleckA;
+  ctx.beginPath();
+  for (const [i, x, y] of ripples) {
+    const seed = i * 71 + 19;
+    const lx = x + (randomAt(seed + 9) - .5) * 38;
+    const ly = y + 13 + randomAt(seed + 365) * h * .25;
+    const fleck = .6 + 1.2 * randomAt(seed + 78);
+    ctx.moveTo(lx + fleck * 1.42, ly);
+    ctx.ellipse(lx, ly, fleck * 1.42, fleck * .51, 0, 0, tau);
+  }
+  ctx.fill();
   ctx.restore();
 }
 
 function drawSkiTracks(screenX, screenY, scale) {
   const tracks = run.tracks;
+  if (tracks.length < 2) return;
   const palette = snowWorlds.palettes[routeKey];
-  for (let i = 1; i < tracks.length; i++) {
-    const prev = tracks[i - 1];
-    const next = tracks[i];
-    if (next.x - prev.x > 43) continue;
-    const a = screenX(prev.x);
-    const b = screenX(next.x);
-    const y0 = screenY(prev.y);
-    const y1 = screenY(next.y);
-    ctx.globalAlpha = Math.max(.12, 1 - (run.x - next.x) / 485);
-    for (const depth of [3, 7]) {
-      const offset = depth * scale;
-      line([[a, y0 + offset], [b, y1 + offset]], palette.trackDark, 1.25 * scale);
-      line([[a, y0 + offset + scale], [b, y1 + offset + scale]], palette.trackLight, scale);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const bands = [
+    { min: 0, max: .38, alpha: .26 },
+    { min: .38, max: .72, alpha: .58 },
+    { min: .72, max: 1.01, alpha: .92 }
+  ];
+  for (const band of bands) {
+    ctx.globalAlpha = band.alpha;
+    ctx.strokeStyle = palette.trackDark;
+    ctx.lineWidth = 1.25 * scale;
+    ctx.beginPath();
+    let hasSeg = false;
+    for (let i = 1; i < tracks.length; i++) {
+      const prev = tracks[i - 1];
+      const next = tracks[i];
+      if (next.x - prev.x > 43) continue;
+      const aVal = Math.max(.12, 1 - (run.x - next.x) / 485);
+      if (aVal < band.min || aVal >= band.max) continue;
+      hasSeg = true;
+      const a = screenX(prev.x);
+      const b = screenX(next.x);
+      const y0 = screenY(prev.y);
+      const y1 = screenY(next.y);
+      for (const depth of [3, 7]) {
+        const offset = depth * scale;
+        ctx.moveTo(a, y0 + offset);
+        ctx.lineTo(b, y1 + offset);
+      }
     }
+    if (!hasSeg) continue;
+    ctx.stroke();
+
+    ctx.strokeStyle = palette.trackLight;
+    ctx.lineWidth = scale;
+    ctx.beginPath();
+    for (let i = 1; i < tracks.length; i++) {
+      const prev = tracks[i - 1];
+      const next = tracks[i];
+      if (next.x - prev.x > 43) continue;
+      const aVal = Math.max(.12, 1 - (run.x - next.x) / 485);
+      if (aVal < band.min || aVal >= band.max) continue;
+      const a = screenX(prev.x);
+      const b = screenX(next.x);
+      const y0 = screenY(prev.y);
+      const y1 = screenY(next.y);
+      for (const depth of [3, 7]) {
+        const offset = depth * scale + scale;
+        ctx.moveTo(a, y0 + offset);
+        ctx.lineTo(b, y1 + offset);
+      }
+    }
+    ctx.stroke();
   }
   ctx.globalAlpha = 1;
 }
@@ -1932,15 +2032,15 @@ function drawAvalanche(x, base, width, height, opacity = 1) {
 
   // 2. Rolling themed volume billows.
   const puff = snowCloudSprite(route);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 11; i++) {
     const step = (randomAt(i + 83) + t * (.16 + randomAt(i + 765) * .16)) % 1;
     const px = x - width * (.22 + step * 1.62);
     const py = base + (randomAt(i * 17 + 52) - .62) * height * (1.14 + step * .9);
-    const radius = (.26 + randomAt(i + 229) * .42) * (step * .45 + .58);
+    const radius = (.31 + randomAt(i + 229) * .42) * (step * .45 + .58);
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(t * (1.2 + (i % 3) * .5) + i);
-    ctx.globalAlpha = .86 * Math.sin(step * Math.PI) * opacity;
+    ctx.globalAlpha = .88 * Math.sin(step * Math.PI) * opacity;
     ctx.drawImage(puff, -width * radius, -height * radius, width * radius * 2, height * radius * 2);
     ctx.restore();
   }
@@ -2041,15 +2141,37 @@ function drawAvalanche(x, base, width, height, opacity = 1) {
   }
 
   // 4. Fine trailing spray motes common to all three.
-  for (let i = 0; i < 20; i++) {
+  ctx.fillStyle = palette.chaser[0];
+  ctx.globalAlpha = .46 * opacity;
+  ctx.beginPath();
+  for (let i = 0; i < 14; i++) {
     const drift = (randomAt(i + 23) + t * (.33 + randomAt(i) * .38)) % 1;
     const dx = -width * (1.35 - drift * 1.58);
     const dy = (randomAt(i + 96) - .57) * height * 1.6;
-    const size = (1.3 + randomAt(i + 430) * 4.5) * (1.15 - drift);
-    ctx.globalAlpha = .52 * Math.sin(drift * Math.PI) * opacity;
-    ellipse(x + dx, base + dy, size * 1.25, size, palette.chaser[0]);
+    const size = (1.4 + randomAt(i + 430) * 4.2) * (1.15 - drift);
+    ctx.moveTo(x + dx + size * 1.25, base + dy);
+    ctx.ellipse(x + dx, base + dy, size * 1.25, size, 0, 0, tau);
   }
+  ctx.fill();
   ctx.restore();
+}
+
+const pickupHaloCache = new Map();
+
+function getPickupHalo(key, inner, mid, outer) {
+  if (pickupHaloCache.has(key)) return pickupHaloCache.get(key);
+  const sheet = document.createElement("canvas");
+  sheet.width = 96;
+  sheet.height = 96;
+  const g = sheet.getContext("2d");
+  const grad = g.createRadialGradient(48, 48, 4, 48, 48, 48);
+  grad.addColorStop(0, inner);
+  if (mid) grad.addColorStop(.48, mid);
+  grad.addColorStop(1, outer);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 96, 96);
+  pickupHaloCache.set(key, sheet);
+  return sheet;
 }
 
 function drawContactShadow(x, y, width, depth, alpha = .24) {
@@ -2073,13 +2195,10 @@ function drawObject(object, x, y, groundY, scale) {
   ctx.scale(scale, scale);
   if (kind === "coin") {
     const glow = .9 + .1 * Math.sin(run.elapsed * 5 + object.x);
-    if (routeKey === "valley") {
-      const back = ctx.createRadialGradient(0, 0, 4, 0, 0, 18);
-      back.addColorStop(0, "rgba(42,20,12,.38)");
-      back.addColorStop(1, "rgba(42,20,12,0)");
-      ellipse(0, 0, 18, 18, back);
-    }
-    ellipse(0, 0, 14.5 * glow, 14.5 * glow, routeKey === "summit" ? "#ffe68755" : "#ffe68737");
+    const back = getPickupHalo("coin-back-" + routeKey,
+      routeKey === "valley" ? "rgba(42,20,12,.42)" : "rgba(12,30,44,.22)", null, "rgba(12,30,44,0)");
+    ctx.drawImage(back, -18, -18, 36, 36);
+    ellipse(0, 0, 14.5 * glow, 14.5 * glow, routeKey === "summit" ? "#ffe68755" : "#ffe68740");
   }
   if (power) {
     const t = run.elapsed;
@@ -2087,18 +2206,14 @@ function drawObject(object, x, y, groundY, scale) {
     const powerColor = routeKey === "valley" && kind === "magnet" ? "#3df5e6"
       : routeKey === "summit" && kind === "charm" ? "#ff9ef5"
       : power.color;
-    // Soft dark radial halo behind pickups so they pop cleanly without a hard edge.
-    const back = ctx.createRadialGradient(0, 0, 6, 0, 0, 30);
-    back.addColorStop(0, routeKey === "valley" ? "rgba(38,18,12,.42)" : "rgba(10,16,36,.38)");
-    back.addColorStop(1, "rgba(20,14,20,0)");
-    ellipse(0, 0, 30, 26, back);
+    // Cached soft dark radial halo behind pickups so they pop cleanly without a hard edge.
+    const back = getPickupHalo("power-back-" + routeKey,
+      routeKey === "valley" ? "rgba(38,18,12,.48)" : "rgba(10,16,36,.44)", null, "rgba(20,14,20,0)");
+    ctx.drawImage(back, -30, -26, 60, 52);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, glow * 1.9);
-    halo.addColorStop(0, powerColor + "99");
-    halo.addColorStop(.45, powerColor + "38");
-    halo.addColorStop(1, powerColor + "00");
-    ellipse(0, 0, glow * 1.9, glow * 1.5, halo);
+    const halo = getPickupHalo("power-glow-" + powerColor, powerColor + "99", powerColor + "38", powerColor + "00");
+    ctx.drawImage(halo, -glow * 1.9, -glow * 1.5, glow * 3.8, glow * 3.0);
     ctx.rotate(t * .9);
     ctx.fillStyle = powerColor + "4c";
     for (let i = 0; i < 6; i++) {
@@ -2136,15 +2251,16 @@ function drawObject(object, x, y, groundY, scale) {
   ctx.restore();
   if (power && object.x > run.x && object.x - run.x < 510) {
     ctx.save();
-    ctx.font = "750 14px system-ui, sans-serif";
+    ctx.font = "800 15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.lineWidth = 3.1;
-    ctx.strokeStyle = "#14283c";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 4.4;
+    ctx.strokeStyle = "rgba(8, 22, 34, .92)";
     ctx.fillStyle = power.color;
     const name = kind === "sword" ? power.name + " 500 m" : power.name;
-    const labelX = limit(x, 51, view.width - 51);
-    ctx.strokeText(name, labelX, y - 34 * scale);
-    ctx.fillText(name, labelX, y - 34 * scale);
+    const labelX = limit(x, 54, view.width - 54);
+    ctx.strokeText(name, labelX, y - 36 * scale);
+    ctx.fillText(name, labelX, y - 36 * scale);
     ctx.restore();
   }
 }
@@ -2746,19 +2862,35 @@ function render() {
       Math.min(1, departing.time / .24));
   }
   if (!run.grounded && run.rotation > .08) {
-    const angle = run.rotation % tau;
-    const x = homeX;
-    const y = skierY - 79 * scale;
-    const radius = Math.max(8, 13 * scale);
+    const flipAngle = run.rotation % tau;
+    const fx = homeX;
+    const fy = skierY - 82 * scale;
+    const radius = Math.max(11, 16 * scale);
+    const aligned = flipAngle > tau - .92 || (run.rotation > tau && flipAngle < .92);
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, tau);
-    ctx.strokeStyle = "#173a5480";
-    ctx.lineWidth = 3;
+    ctx.arc(fx, fy, radius + 3.5, 0, tau);
+    ctx.fillStyle = "rgba(8, 22, 34, .56)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(fx, fy, radius, 0, tau);
+    ctx.strokeStyle = "rgba(255, 255, 255, .24)";
+    ctx.lineWidth = 3.5;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x, y, radius, -Math.PI / 2, angle - Math.PI / 2);
-    ctx.strokeStyle = angle > tau - .92 || (run.rotation > tau && angle < .92) ? "#ffcf62" : "#fbfeff";
+    ctx.arc(fx, fy, radius, -Math.PI / 2, flipAngle - Math.PI / 2);
+    ctx.strokeStyle = aligned ? "#ffd859" : "#9df6ff";
+    ctx.lineCap = "round";
+    ctx.lineWidth = 4;
     ctx.stroke();
+    // Crisp top alignment tick so player sees exact release target.
+    ctx.beginPath();
+    ctx.moveTo(fx, fy - radius - 4);
+    ctx.lineTo(fx, fy - radius + 3);
+    ctx.strokeStyle = aligned ? "#fff6c2" : "#ffffffcc";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
   snowWorlds.weather(ctx, w, h, run.x, run.elapsed, routeKey, run.speed);
   ctx.globalAlpha = 1;
@@ -2781,38 +2913,43 @@ function render() {
     ctx.restore();
   }
   ctx.restore();
-  const fontSize = Math.max(14, Math.round(19 * scale));
-  const lineHeight = fontSize + 5;
+  const fontSize = Math.max(16, Math.round(21 * scale));
+  const lineHeight = fontSize + 7;
   const labels = [];
-  ctx.font = "800 " + fontSize + "px system-ui, sans-serif";
+  ctx.font = "800 " + fontSize + 'px system-ui, "Microsoft YaHei", "PingFang SC", sans-serif';
   ctx.textAlign = "center";
   ctx.lineJoin = "round";
   for (let i = run.notices.length - 1; i >= 0; i--) {
     const item = run.notices[i];
-    const half = Math.min(w / 2 - 6, ctx.measureText(item.text).width / 2);
-    const x = limit(screenX(item.x + item.age * run.speed * .55), half + 6, w - half - 6);
-    let y = screenY(item.y) - item.age * 20;
+    const half = Math.min(w / 2 - 8, ctx.measureText(item.text).width / 2);
+    const x = limit(screenX(item.x + item.age * run.speed * .55), half + 8, w - half - 8);
+    let y = screenY(item.y) - item.age * 24;
     let overlap;
     while ((overlap = labels.find((label) =>
-      Math.abs(label.x - x) < label.half + half + 8 && Math.abs(label.y - y) < lineHeight
+      Math.abs(label.x - x) < label.half + half + 10 && Math.abs(label.y - y) < lineHeight
     ))) {
       y = overlap.y - lineHeight;
     }
-    if (y < fontSize + 8) continue;
+    if (y < fontSize + 10) continue;
     labels.push({ x, y, half });
-    ctx.globalAlpha = Math.min(1, (1.45 - item.age) * 3);
-    ctx.strokeStyle = "#e8feff";
-    ctx.lineWidth = 4;
-    ctx.strokeText(item.text, x, y);
+    const pop = item.age < .13 ? .82 + .24 * smoothStep(item.age / .13) : 1 + Math.max(0, (.22 - item.age) * .6);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (1.45 - item.age) * 3.2);
+    ctx.translate(x, y);
+    ctx.scale(pop, pop);
+    ctx.strokeStyle = "rgba(7, 20, 32, .92)";
+    ctx.lineWidth = 5.4;
+    ctx.strokeText(item.text, 0, 0);
     ctx.fillStyle = item.color;
-    ctx.fillText(item.text, x, y);
+    ctx.fillText(item.text, 0, 0);
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 }
 
 function resize() {
   const bounds = canvas.getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
   view = { width: bounds.width, height: bounds.height };
   canvas.width = Math.round(bounds.width * ratio);
   canvas.height = Math.round(bounds.height * ratio);

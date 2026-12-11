@@ -90,6 +90,20 @@ const snowEnvironment = (() => {
     return layer;
   }
 
+  const hazeCache = new Map();
+
+  function getHaze(target, h, route) {
+    const key = route + ":" + Math.round(h);
+    if (hazeCache.has(key)) return hazeCache.get(key);
+    const haze = target.createLinearGradient(0, h * .39, 0, h * .83);
+    haze.addColorStop(0, "#e0eff500");
+    haze.addColorStop(.6, route === "summit" ? "#a8c0db16" : "#d7e9ef28");
+    haze.addColorStop(1, route === "summit" ? "#a7cbea32" : "#d6e6ee4d");
+    if (hazeCache.size > 12) hazeCache.clear();
+    hazeCache.set(key, haze);
+    return haze;
+  }
+
   function drawPanorama(target, w, h, distance, cameraHeight, route, elapsed = 0, ascent = 0) {
     const grade = light[route];
     const sheet = paintGrade(panorama, panoramaCache, route, grade.panorama, grade.color);
@@ -111,17 +125,15 @@ const snowEnvironment = (() => {
     const valleyLight = 1 - ascent;
     drawSkyClouds(target, w, h, distance, elapsed, route, horizon, valleyLight);
 
-    target.save();
-    target.globalAlpha *= valleyLight;
-    const haze = target.createLinearGradient(0, h * .39, 0, h * .83);
-    haze.addColorStop(0, "#e0eff500");
-    haze.addColorStop(.6, route === "summit" ? "#a8c0db18" : "#d7e9ef32");
-    haze.addColorStop(1, route === "summit" ? "#a7cbea38" : "#d6e6ee5b");
-    target.fillStyle = haze;
-    target.fillRect(0, h * .39, w, h * .61);
-    target.restore();
-    drawLightShafts(target, w, h, elapsed, route, valleyLight);
-    drawMistBands(target, w, h, distance, elapsed, route, valleyLight);
+    if (valleyLight > .02) {
+      target.save();
+      target.globalAlpha *= valleyLight;
+      target.fillStyle = getHaze(target, h, route);
+      target.fillRect(0, h * .39, w, h * .61);
+      target.restore();
+      drawLightShafts(target, w, h, elapsed, route, valleyLight);
+      drawMistBands(target, w, h, distance, elapsed, route, valleyLight);
+    }
     return true;
   }
 
@@ -170,9 +182,9 @@ const snowEnvironment = (() => {
 
   const cloudLayers = [
     // [count, y band top, y band height, speed, parallax, scale, alpha]
-    [4, .035, .11, 5.5, .012, 1.35, .62],
-    [5, .10, .15, 9, .026, 1, .8],
-    [4, .2, .14, 15, .048, .74, .6]
+    [3, .035, .11, 5.5, .012, 1.35, .56],
+    [3, .10, .15, 9, .026, 1, .72],
+    [3, .2, .14, 15, .048, .74, .52]
   ];
 
   function drawSkyClouds(target, w, h, distance, elapsed, route, cameraHeight, strength) {
@@ -196,21 +208,33 @@ const snowEnvironment = (() => {
     target.restore();
   }
 
-  function drawLightShafts(target, w, h, elapsed, route, strength) {
-    if (route === "summit") return;
-    target.save();
-    target.globalCompositeOperation = "screen";
+  const shaftCache = new Map();
+
+  function getShaftGradient(target, w, h, route) {
+    const key = route + ":" + Math.round(w) + ":" + Math.round(h);
+    if (shaftCache.has(key)) return shaftCache.get(key);
     const originX = w * (route === "valley" ? .54 : .72);
-    for (let i = 0; i < 5; i++) {
+    const reach = h * .68;
+    const shaft = target.createRadialGradient(originX, h * .06, 0, originX, h * .06, reach);
+    shaft.addColorStop(0, route === "valley" ? "rgba(255,214,176,.16)" : "rgba(255,250,224,.14)");
+    shaft.addColorStop(1, "rgba(255,250,224,0)");
+    if (shaftCache.size > 12) shaftCache.clear();
+    shaftCache.set(key, shaft);
+    return shaft;
+  }
+
+  function drawLightShafts(target, w, h, elapsed, route, strength) {
+    if (route === "summit" || strength < .05) return;
+    target.save();
+    target.globalCompositeOperation = "lighter";
+    const originX = w * (route === "valley" ? .54 : .72);
+    target.fillStyle = getShaftGradient(target, w, h, route);
+    for (let i = 0; i < 3; i++) {
       const sway = Math.sin(elapsed * .21 + i * 1.7);
-      const angle = -.5 + i * .27 + sway * .035;
-      const reach = h * (.62 + .1 * Math.sin(elapsed * .3 + i));
-      const spread = .07 + (i % 2) * .03;
-      const shaft = target.createRadialGradient(originX, h * .06, 0, originX, h * .06, reach);
-      shaft.addColorStop(0, route === "valley" ? "rgba(255,214,176,.2)" : "rgba(255,250,224,.17)");
-      shaft.addColorStop(1, "rgba(255,250,224,0)");
-      target.fillStyle = shaft;
-      target.globalAlpha = strength * (.55 + .45 * Math.sin(elapsed * .4 + i * 2.3) ** 2);
+      const angle = -.42 + i * .38 + sway * .035;
+      const reach = h * (.62 + .08 * Math.sin(elapsed * .3 + i));
+      const spread = .075 + (i % 2) * .025;
+      target.globalAlpha = strength * (.5 + .4 * Math.sin(elapsed * .4 + i * 2.3) ** 2);
       target.beginPath();
       target.moveTo(originX, h * .06);
       target.lineTo(originX + Math.sin(angle - spread) * reach * 1.5, h * .06 + Math.cos(angle - spread) * reach * 1.5);
@@ -225,12 +249,12 @@ const snowEnvironment = (() => {
     const [tone] = cloudTints[route];
     const sprite = cloudSprite(2, route);
     target.save();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const span = w + 700;
-      const x = (((i * 340 - distance * (.07 + i * .02) - elapsed * (12 + i * 5)) % span) + span) % span - 400;
-      const y = h * (.42 + i * .055) + Math.sin(elapsed * .3 + i) * 5;
-      target.globalAlpha = strength * (route === "summit" ? .12 : .2) * (.7 + .3 * Math.sin(elapsed * .5 + i * 3));
-      target.drawImage(sprite, x, y, 520 + i * 70, 78);
+      const x = (((i * 510 - distance * (.07 + i * .03) - elapsed * (12 + i * 6)) % span) + span) % span - 400;
+      const y = h * (.44 + i * .08) + Math.sin(elapsed * .3 + i) * 5;
+      target.globalAlpha = strength * (route === "summit" ? .1 : .16) * (.7 + .3 * Math.sin(elapsed * .5 + i * 3));
+      target.drawImage(sprite, x, y, 520 + i * 90, 74);
     }
     target.restore();
     return tone;
@@ -332,6 +356,18 @@ const snowEnvironment = (() => {
         paint.restore();
       }
     }
+    // Convert brightness into cool shadow alpha so runtime uses fast source-over instead of multiply.
+    const img = paint.getImageData(0, 0, sheet.width, sheet.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) / 255;
+      const shade = Math.max(0, 1 - lum);
+      d[i] = 128;
+      d[i + 1] = 165;
+      d[i + 2] = 192;
+      d[i + 3] = Math.min(255, Math.round(shade * 220));
+    }
+    paint.putImageData(img, 0, 0);
     return sheet;
   }
 
@@ -347,8 +383,7 @@ const snowEnvironment = (() => {
     const x = -((shiftX % span) + span) % span;
     const y = -((shiftY % span) + span) % span;
     target.save();
-    target.globalCompositeOperation = "multiply";
-    target.globalAlpha = route === "summit" ? .16 : route === "valley" ? .24 : .70;
+    target.globalAlpha = route === "summit" ? .14 : route === "valley" ? .22 : .55;
     target.translate(x, y);
     target.scale(scale, scale);
     target.fillStyle = pattern;

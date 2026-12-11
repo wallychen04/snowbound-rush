@@ -9,6 +9,24 @@ const snowCaveScenes = (() => {
   texture.decoding = "async";
   texture.src = "environment/ice-cave.webp";
   const muralCache = new Map();
+  const haloCache = new Map();
+
+  function haloSprite(inner, mid, outer) {
+    const key = inner + "|" + mid + "|" + outer;
+    if (haloCache.has(key)) return haloCache.get(key);
+    const sheet = document.createElement("canvas");
+    sheet.width = 96;
+    sheet.height = 96;
+    const g = sheet.getContext("2d");
+    const grad = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    grad.addColorStop(0, inner);
+    if (mid) grad.addColorStop(.5, mid);
+    grad.addColorStop(1, outer);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 96, 96);
+    haloCache.set(key, sheet);
+    return sheet;
+  }
 
   function applyEntranceFade(wall, w, h) {
     const mask = wall.createLinearGradient(0, 0, w, 0);
@@ -222,12 +240,9 @@ const snowCaveScenes = (() => {
     if (route === "valley") {
       // Flaming bronze temple brazier casting warm flickering firelight.
       const flicker = .82 + .18 * Math.sin((elapsed || 0) * 9 + index * 2.1);
-      const halo = paint.createRadialGradient(x, y - size * .65, 0, x, y - size * .65, size * 2.6 * flicker);
-      halo.addColorStop(0, "rgba(255,200,90,.48)");
-      halo.addColorStop(.5, "rgba(240,105,35,.18)");
-      halo.addColorStop(1, "rgba(240,105,35,0)");
-      paint.fillStyle = halo;
-      paint.fillRect(x - size * 2.6, y - size * 3.2, size * 5.2, size * 5.2);
+      const r = size * 2.6 * flicker;
+      const sprite = haloSprite("rgba(255,200,90,.48)", "rgba(240,105,35,.18)", "rgba(240,105,35,0)");
+      paint.drawImage(sprite, x - r, y - size * .65 - r, r * 2, r * 2);
       // Bronze tripod pedestal + bowl.
       paintShape(paint, [[x - size * .32, y], [x - size * .16, y - size * .42],
         [x + size * .16, y - size * .42], [x + size * .32, y]], "#784220");
@@ -243,11 +258,14 @@ const snowCaveScenes = (() => {
     if (route === "summit") {
       // Dual-tone glowing cyan & magenta alien crystal cluster.
       const pulse = .75 + .25 * Math.sin((elapsed || 0) * 3.2 + index * 1.7);
-      const halo = paint.createRadialGradient(x, y - size * .45, 0, x, y - size * .45, size * 2.8);
-      halo.addColorStop(0, index % 2 ? "rgba(100,252,245," + (.45 * pulse) + ")" : "rgba(225,120,255," + (.45 * pulse) + ")");
-      halo.addColorStop(1, "rgba(100,252,245,0)");
-      paint.fillStyle = halo;
-      paint.fillRect(x - size * 2.8, y - size * 3.2, size * 5.6, size * 5.6);
+      const r = size * 2.8;
+      const sprite = index % 2
+        ? haloSprite("rgba(100,252,245,.45)", null, "rgba(100,252,245,0)")
+        : haloSprite("rgba(225,120,255,.45)", null, "rgba(225,120,255,0)");
+      const prev = paint.globalAlpha;
+      paint.globalAlpha = prev * pulse;
+      paint.drawImage(sprite, x - r, y - size * .45 - r, r * 2, r * 2);
+      paint.globalAlpha = prev;
       paintShape(paint, [[x - size * .48, y], [x - size * .26, y - size * .85],
         [x + size * .12, y - size * .5], [x + size * .32, y]], "#b86eff");
       paintShape(paint, [[x + size * .02, y], [x + size * .24, y - size * 1.15],
@@ -257,11 +275,9 @@ const snowCaveScenes = (() => {
       return;
     }
     // Alpine ice crystal.
-    const halo = paint.createRadialGradient(x, y - size * .3, 0, x, y - size * .3, size * 2.3);
-    halo.addColorStop(0, "#8fdbff41");
-    halo.addColorStop(1, "#a1f6ff00");
-    paint.fillStyle = halo;
-    paint.fillRect(x - size * 2.3, y - size * 2.5, size * 4.6, size * 4.6);
+    const r = size * 2.3;
+    const sprite = haloSprite("#8fdbff41", null, "#a1f6ff00");
+    paint.drawImage(sprite, x - r, y - size * .3 - r, r * 2, r * 2);
     paintShape(paint, [[x - size * .46, y], [x - size * .22, y - size * .76],
       [x + size * .25, y - size * .43], [x + size * .40, y + size * .03]], "#4b87aa");
     paintShape(paint, [[x + size * .07, y], [x + size * .26, y - size],
@@ -309,9 +325,9 @@ const snowCaveScenes = (() => {
     paintShape(paint, [...lip, ...scene.ceiling.slice().reverse()],
       route === "valley" ? "#2e1209c0" : route === "summit" ? "#070a1fc8" : "#121d2bb5");
     strokeLine(paint, scene.upper,
-      route === "valley" ? "#ffe39ee0" : route === "summit" ? "#72f5e6e0" : "#ccdbe8de", 4.4);
+      route === "valley" ? "#ffe9a8f0" : route === "summit" ? "#84fff4f0" : "#e8f6fff0", 4.6);
     strokeLine(paint, scene.ceiling,
-      route === "valley" ? "#f2b85aa0" : route === "summit" ? "#cf7dffa8" : "#6b9caa8c", 2.3);
+      route === "valley" ? "#ffc96ec8" : route === "summit" ? "#df94ffd0" : "#9bd8ecc8", 3.1);
     paint.restore();
   }
 
@@ -392,16 +408,22 @@ const snowCaveScenes = (() => {
     if (sign) {
       const [x, y] = sign;
       const pole = route === "valley" ? "#73391e" : route === "summit" ? "#5d74ba" : "#3a5c72";
-      const board = route === "valley" ? "#942e22" : route === "summit" ? "#262366" : "#214954";
-      const text = route === "valley" ? "#ffe9a8" : route === "summit" ? "#8cffff" : "#d5faff";
+      const board = route === "valley" ? "#8a291d" : route === "summit" ? "#1f1d59" : "#153b4a";
+      const border = route === "valley" ? "#ffd98a" : route === "summit" ? "#8cffff" : "#a8f0ff";
+      const text = route === "valley" ? "#fff2c2" : route === "summit" ? "#a8ffff" : "#ebfcff";
       const label = route === "valley" ? "上殿顶" : route === "summit" ? "上穹顶" : "上洞顶";
-      strokeLine(paint, [[x, y], [x, y - 26]], pole, 2.4);
-      paintShape(paint, [[x - 3, y - 29], [x + 35, y - 29], [x + 42, y - 23],
-        [x + 35, y - 17], [x - 3, y - 17]], board);
-      paint.font = "700 9px system-ui, sans-serif";
+      strokeLine(paint, [[x, y], [x, y - 34]], pole, 3);
+      const boardPts = [[x - 4, y - 37], [x + 48, y - 37], [x + 57, y - 28],
+        [x + 48, y - 19], [x - 4, y - 19]];
+      paintShape(paint, boardPts, board);
+      outline(paint, boardPts);
+      paint.strokeStyle = border;
+      paint.lineWidth = 1.6;
+      paint.stroke();
+      paint.font = "800 12px system-ui, sans-serif";
       paint.textAlign = "left";
       paint.fillStyle = text;
-      paint.fillText(label, x + 2, y - 20);
+      paint.fillText(label, x + 3, y - 24);
     }
     paint.restore();
   }

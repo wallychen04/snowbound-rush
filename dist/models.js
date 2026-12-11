@@ -22,7 +22,7 @@ const snowModels = (() => {
   function material(hex, normal, tint) {
     if (!colors.has(hex)) colors.set(hex, hex.slice(1).match(/../g).map((part) => Number.parseInt(part, 16)));
     const direct = Math.max(0, dot(normal, light));
-    const lit = .61 + direct * .51 + Math.max(0, normal[2]) * .07;
+    const lit = .58 + direct * .56 + Math.max(0, normal[2]) * .10;
     return colors.get(hex).map((v, i) =>
       Math.min(255, Math.round(v * lit * tint[i] + (1 - direct) * (6 + i * 3)))
     );
@@ -1326,6 +1326,32 @@ const snowModels = (() => {
     }
   }
 
+  function addSilhouetteOutline(image, depth, lighting, kind) {
+    const w = image.width;
+    const h = image.height;
+    const data = image.data;
+    const isBrightPickup = kind === "coin" || kind === "sword" || kind === "magnet" || kind === "charm";
+    const r = lighting === "valley" ? 42 : lighting === "summit" ? 6 : 14;
+    const g = lighting === "valley" ? 18 : lighting === "summit" ? 14 : 30;
+    const b = lighting === "valley" ? 10 : lighting === "summit" ? 36 : 46;
+    const a = isBrightPickup ? 235 : 205;
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (depth[idx] !== -Infinity) continue;
+        if (depth[idx - 1] !== -Infinity || depth[idx + 1] !== -Infinity ||
+            depth[idx - w] !== -Infinity || depth[idx + w] !== -Infinity) {
+          const byte = idx * 4;
+          data[byte] = r;
+          data[byte + 1] = g;
+          data[byte + 2] = b;
+          data[byte + 3] = a;
+        }
+      }
+    }
+  }
+
   function renderSprite(kind, phase, pose, yaw, lighting, outfit, wind, mount) {
     activeBiome = lighting;
     const parts = [];
@@ -1335,7 +1361,7 @@ const snowModels = (() => {
     const cos = Math.cos(yaw);
     const pitch = .29;
     const observer = [sin * Math.cos(pitch), Math.sin(pitch), cos * Math.cos(pitch)];
-    const shade = lighting === "summit" ? [.95, .98, 1.06] : lighting === "valley" ? [1.05, .98, .96] : [1, 1, 1];
+    const shade = lighting === "summit" ? [.98, 1.02, 1.12] : lighting === "valley" ? [1.05, .99, .96] : [1, 1, 1];
     const project = ([x, y, z]) => {
       const depth = z * cos + x * sin;
       return [x * cos - z * sin, depth * Math.sin(pitch) - y * Math.cos(pitch), depth * Math.cos(pitch) + y * Math.sin(pitch)];
@@ -1376,32 +1402,33 @@ const snowModels = (() => {
       }
     }
     if (terrainMaterials.has(kind)) addSurfaceGrain(image, kind === "rock");
+    addSilhouetteOutline(image, depth, lighting, kind);
     ctx.putImageData(image, 0, 0);
     return { canvas, left, top, width, height };
   }
 
-  function draw(target, kind, options = {}) {
-    if (!Object.hasOwn(builders, kind)) return;
+  function getSprite(kind, options = {}) {
+    if (!Object.hasOwn(builders, kind)) return null;
     const skierMotion = kind === "skier";
     const requested = options.mount;
     const mount = skierMotion && requested && Object.hasOwn(fittings, requested.kind)
       ? { kind: requested.kind, passengers: requested.passengers ?? [],
-        load: Math.round(requested.load * 6) / 6, attach: Math.round(requested.attach * 10) / 10,
+        load: Math.round(requested.load * 2) / 2, attach: Math.round(requested.attach * 3) / 3,
         riderOnly: requested.riderOnly ?? false,
         previousKind: requested.attach < 1 && Object.hasOwn(fittings, requested.previousKind) ? requested.previousKind : "" }
       : null;
     const animation = options.animation;
     const pose = !mount && skierMotion && Object.hasOwn(skierClips, animation?.name) ? animation.name : "glide";
     const phase = options.phase ?? 0;
-    const count = mount ? 12 : kind === "coin" ? 20 : animated.has(kind) ? 10 : 1;
+    const count = mount ? 8 : kind === "coin" ? 12 : animated.has(kind) ? 8 : 1;
     const frame = skierMotion && !mount
-      ? Math.round(Math.max(0, Math.min(1, animation?.progress ?? 0)) * 22)
+      ? Math.round(Math.max(0, Math.min(1, animation?.progress ?? 0)) * 10)
       : ((Math.round(phase / TAU * count) % count) + count) % count;
-    const sample = skierMotion && !mount ? frame / 22 : frame * TAU / count;
-    const windFrame = pose === "carve" ? Math.round((options.wind ?? 0) * 8) % 8 : 0;
-    const wind = pose === "carve" ? windFrame / 8 : sample;
+    const sample = skierMotion && !mount ? frame / 10 : frame * TAU / count;
+    const windFrame = pose === "carve" ? Math.round((options.wind ?? 0) * 4) % 4 : 0;
+    const wind = pose === "carve" ? windFrame / 4 : sample;
     const yaw = kind === "coin" ? sample : options.yaw ?? .49;
-    const effort = kind === "eagle" ? Math.round(Math.max(0, Math.min(1, options.wingEffort ?? 1 / 3)) * 3) / 3 : "";
+    const effort = kind === "eagle" ? Math.round(Math.max(0, Math.min(1, options.wingEffort ?? 1 / 3)) * 2) / 2 : "";
     const lighting = options.lighting ?? "ridge";
     const outfit = options.outfit ?? neutralOutfit;
     const mountKey = mount ? [mount.kind, mount.load, mount.attach, mount.riderOnly, mount.previousKind, ...mount.passengers].join("/") : "";
@@ -1409,13 +1436,27 @@ const snowModels = (() => {
     let sprite = sprites.get(key);
     if (!sprite) {
       sprite = renderSprite(kind, sample, kind === "eagle" ? effort : pose, yaw, lighting, outfit, wind, mount);
-    } else {
+      sprites.set(key, sprite);
+      if (sprites.size > 1200) sprites.delete(sprites.keys().next().value);
+    } else if (sprites.size > 900) {
       sprites.delete(key);
+      sprites.set(key, sprite);
     }
-    sprites.set(key, sprite);
-    if (sprites.size > 900) sprites.delete(sprites.keys().next().value);
-    target.drawImage(sprite.canvas, sprite.left, sprite.top, sprite.width, sprite.height);
+    return sprite;
   }
 
-  return { draw };
+  function draw(target, kind, options = {}) {
+    const sprite = getSprite(kind, options);
+    if (sprite) target.drawImage(sprite.canvas, sprite.left, sprite.top, sprite.width, sprite.height);
+  }
+
+  function prewarm(lighting, outfit) {
+    const staticKinds = ["rock", "gate", "ramp", "sword", "magnet", "charm", "station"];
+    for (const kind of staticKinds) getSprite(kind, { lighting });
+    for (let i = 0; i < 6; i++) getSprite("coin", { phase: i * TAU / 6, lighting });
+    getSprite("log", { phase: 0, lighting });
+    getSprite("skier", { lighting, outfit, animation: { name: "carve", progress: .3 }, wind: 0 });
+  }
+
+  return { draw, prewarm };
 })();
